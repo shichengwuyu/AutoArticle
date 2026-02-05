@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文章编辑与预览</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #f8f9fa;
+      --bg-secondary: #ffffff;
+      --text-primary: #1a1a2e;
+      --text-secondary: #4a4a6a;
+      --text-muted: #8888a0;
+      --border-color: #e8e8f0;
+      --accent-color: #667eea;
+      --accent-hover: #5a6fd6;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.8;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .preview-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+
+    .preview-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 400px;
+    }
+
+    .preview-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: var(--accent-color);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-primary);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-secondary:hover {
+      background: var(--border-color);
+    }
+
+    /* 主布局 - 左右分栏 */
+    .main-container {
+      display: flex;
+      height: 100vh;
+      padding-top: 60px;
+    }
+
+    /* 左侧编辑区 */
+    .editor-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+    }
+
+    .editor-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-secondary);
+    }
+
+    .editor-header h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .editor-toolbar {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-btn {
+      padding: 6px 10px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: var(--font-primary);
+      min-width: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toolbar-btn:hover {
+      background: var(--accent-color);
+      color: white;
+      border-color: var(--accent-color);
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      background: var(--border-color);
+      margin: 0 4px;
+    }
+
+    .editor-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .editor-title-wrapper {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .editor-title-wrapper input {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+      font-family: var(--font-primary);
+      transition: all 0.3s ease;
+    }
+
+    .editor-title-wrapper input:focus {
+      outline: none;
+      border-color: var(--accent-color);
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .editor-title-wrapper input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .editor-content-wrapper {
+      flex: 1;
+      padding: 16px 20px;
+      overflow: hidden;
+    }
+
+    .editor-content-wrapper textarea {
+      width: 100%;
+      height: 100%;
+      padding: 16px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      line-height: 1.8;
+      resize: none;
+      transition: all 0.3s ease;
+    }
+
+    .editor-content-wrapper textarea:focus {
+      outline: none;
+      border-color: var(--accent-color);
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .editor-content-wrapper textarea::placeholder {
+      color: var(--text-muted);
+    }
+
+    /* 右侧预览区 */
+    .preview-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-primary);
+      overflow: hidden;
+    }
+
+    .preview-header-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preview-header-section h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preview-content-wrapper {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+    }
+
+    .preview-article {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--bg-secondary);
+      border-radius: var(--radius-lg);
+      padding: 40px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+
+    .article-cover {
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      border-radius: var(--radius-md);
+      margin-bottom: 24px;
+    }
+
+    .article-title {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.4;
+      margin-bottom: 16px;
+      color: var(--text-primary);
+    }
+
+    .article-meta {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .article-body {
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+    }
+
+    .article-body h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin: 32px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border-color);
+    }
+
+    .article-body h2 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 24px 0 12px;
+    }
+
+    .article-body h3 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 20px 0 10px;
+    }
+
+    .article-body p {
+      margin-bottom: 16px;
+    }
+
+    .article-body img {
+      max-width: 100%;
+      height: auto;
+      border-radius: var(--radius-md);
+      margin: 16px 0;
+      display: block;
+    }
+
+    .article-body pre {
+      background: #f1f3f5;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+      margin: 16px 0;
+      border: 1px solid var(--border-color);
+    }
+
+    .article-body code {
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      font-size: 13px;
+      background: #f1f3f5;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .article-body pre code {
+      background: none;
+      padding: 0;
+    }
+
+    .article-body blockquote {
+      border-left: 4px solid var(--accent-color);
+      padding: 12px 16px;
+      margin: 16px 0;
+      background: var(--bg-primary);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
+
+    .article-body ul,
+    .article-body ol {
+      margin: 16px 0;
+      padding-left: 24px;
+    }
+
+    .article-body li {
+      margin-bottom: 8px;
+    }
+
+    .article-body a {
+      color: var(--accent-color);
+      text-decoration: none;
+    }
+
+    .article-body a:hover {
+      text-decoration: underline;
+    }
+
+    .article-body hr {
+      border: none;
+      border-top: 2px solid var(--border-color);
+      margin: 24px 0;
+    }
+
+    .article-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+    }
+
+    .article-body th,
+    .article-body td {
+      border: 1px solid var(--border-color);
+      padding: 10px 14px;
+      text-align: left;
+    }
+
+    .article-body th {
+      background: var(--bg-primary);
+      font-weight: 600;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--text-muted);
+    }
+
+    .empty-state-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+    }
+
+    .empty-state h3 {
+      font-size: 16px;
+      margin-bottom: 8px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state p {
+      font-size: 13px;
+    }
+
+    /* 平台选择器 */
+    .platform-selector {
+      position: fixed;
+      top: 60px;
+      right: 0;
+      bottom: 0;
+      width: 400px;
+      background: var(--bg-secondary);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -5px 0 20px rgba(0, 0, 0, 0.1);
+      transform: translateX(100%);
+      transition: transform 0.3s ease;
+    }
+
+    .platform-selector.show {
+      transform: translateX(0);
+    }
+
+    .platform-selector-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .platform-selector-header h3 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .btn-icon {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 24px;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      transition: all 0.3s ease;
+    }
+
+    .btn-icon:hover {
+      color: var(--text-primary);
+      background: var(--border-color);
+    }
+
+    .platform-selector-body {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .platform-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .platform-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 16px 12px;
+      background: var(--bg-primary);
+      border: 2px solid var(--border-color);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .platform-card:hover {
+      border-color: var(--accent-color);
+      transform: translateY(-2px);
+    }
+
+    .platform-card.selected {
+      border-color: var(--accent-color);
+      background: rgba(102, 126, 234, 0.1);
+    }
+
+    .platform-card.selected::after {
+      content: '✓';
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 18px;
+      height: 18px;
+      background: var(--accent-color);
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: bold;
+    }
+
+    .platform-card.disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .platform-card img {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+      object-fit: contain;
+      background: var(--bg-secondary);
+      padding: 4px;
+    }
+
+    .platform-card .name {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .platform-selector-footer {
+      padding: 20px 24px;
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-primary);
+    }
+
+    .selected-info {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .selected-info span {
+      color: var(--accent-color);
+      font-weight: 600;
+    }
+
+    /* 同步进度 */
+    .sync-progress-overlay {
+      position: fixed;
+      top: 60px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.8);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sync-progress-overlay.hidden {
+      display: none;
+    }
+
+    .sync-progress-content {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-lg);
+      width: 90%;
+      max-width: 500px;
+      max-height: 80%;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .sync-progress-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .sync-progress-header h3 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sync-progress-body {
+      padding: 20px 24px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .sync-progress-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      background: var(--bg-primary);
+      border-radius: var(--radius-md);
+      margin-bottom: 10px;
+    }
+
+    .sync-progress-item img {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      object-fit: contain;
+      background: var(--bg-secondary);
+      padding: 4px;
+    }
+
+    .sync-progress-item .info {
+      flex: 1;
+    }
+
+    .sync-progress-item .name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .sync-progress-item .status {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .sync-progress-item .status.success {
+      color: #22c55e;
+    }
+
+    .sync-progress-item .status.error {
+      color: #ef4444;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 响应式 */
+    @media (max-width: 900px) {
+      .main-container {
+        flex-direction: column;
+      }
+
+      .editor-section {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+        height: 50%;
+      }
+
+      .preview-section {
+        height: 50%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="preview-header">
+    <div class="preview-title" id="previewTitle">文章编辑与预览</div>
+    <div class="preview-actions">
+      <button class="btn btn-secondary" id="btnRefresh">
+        🔄 刷新
+      </button>
+      <button class="btn btn-secondary" id="btnCopyHtml">
+        📋 复制Markdown
+      </button>
+      <button class="btn btn-primary" id="btnSync">
+        🚀 同步
+      </button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <!-- 左侧编辑区 -->
+    <section class="editor-section">
+      <div class="editor-header">
+        <h3>✏️ 编辑</h3>
+        <div class="editor-toolbar">
+          <button class="toolbar-btn" data-command="bold" title="粗体"><b>B</b></button>
+          <button class="toolbar-btn" data-command="italic" title="斜体"><i>I</i></button>
+          <button class="toolbar-btn" data-command="strike" title="删除线"><s>S</s></button>
+          <div class="toolbar-divider"></div>
+          <button class="toolbar-btn" data-command="h1" title="一级标题">H1</button>
+          <button class="toolbar-btn" data-command="h2" title="二级标题">H2</button>
+          <button class="toolbar-btn" data-command="h3" title="三级标题">H3</button>
+          <div class="toolbar-divider"></div>
+          <button class="toolbar-btn" data-command="ul" title="无序列表">•</button>
+          <button class="toolbar-btn" data-command="ol" title="有序列表">1.</button>
+          <button class="toolbar-btn" data-command="quote" title="引用">"</button>
+          <div class="toolbar-divider"></div>
+          <button class="toolbar-btn" data-command="code" title="行内代码">&lt;/&gt;</button>
+          <button class="toolbar-btn" data-command="codeblock" title="代码块">```</button>
+          <button class="toolbar-btn" data-command="link" title="链接">🔗</button>
+          <button class="toolbar-btn" data-command="image" title="图片">🖼️</button>
+          <button class="toolbar-btn" data-command="hr" title="分割线">—</button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div class="editor-title-wrapper">
+          <input type="text" id="editTitle" placeholder="输入文章标题...">
+        </div>
+        <div class="editor-content-wrapper">
+          <textarea id="editContent" placeholder="输入文章内容，支持 Markdown 格式...
+
+# 一级标题
+## 二级标题
+### 三级标题
+
+**粗体文字**
+*斜体文字*
+~~删除线~~
+
+`行内代码`
+
+```javascript
+// 代码块
+console.log('Hello World');
+```
+
+- 无序列表项
+- 另一个列表项
+
+1. 有序列表项
+2. 另一个列表项
+
+> 引用内容
+
+[链接文字](https://example.com)
+
+![图片描述](https://example.com/image.jpg)
+
+---"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧预览区 -->
+    <section class="preview-section">
+      <div class="preview-header-section">
+        <h3>👁️ 预览</h3>
+      </div>
+      <div class="preview-content-wrapper">
+        <div class="preview-article" id="previewArticle">
+          <div class="empty-state">
+            <div class="empty-state-icon">📝</div>
+            <h3>开始编辑</h3>
+            <p>在左侧输入标题和内容，右侧将实时预览</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 平台选择器 -->
+  <div class="platform-selector" id="platformSelector">
+    <div class="platform-selector-header">
+      <h3>选择同步平台</h3>
+      <button class="btn-icon" id="btnClosePlatformSelector">×</button>
+    </div>
+    <div class="platform-selector-body">
+      <div class="platform-grid" id="platformGrid"></div>
+    </div>
+    <div class="platform-selector-footer">
+      <div class="selected-info">已选择 <span id="selectedCount">0</span> 个平台</div>
+      <button class="btn btn-primary" id="btnConfirmSync" disabled>确认同步</button>
+    </div>
+  </div>
+
+  <!-- 同步进度 -->
+  <div class="sync-progress-overlay hidden" id="syncProgressOverlay">
+    <div class="sync-progress-content">
+      <div class="sync-progress-header">
+        <h3>同步进度</h3>
+      </div>
+      <div class="sync-progress-body" id="syncProgressList"></div>
+    </div>
+  </div>
+
+  <script src="preview.js"></script>
+</body>
+</html>
