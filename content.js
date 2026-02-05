@@ -13,79 +13,11 @@ function injectScript() {
 }
 
 /**
- * 将远程图片复制为 Data URL（绕过防盗链）
- * 使用 Canvas 绘制图片，模拟用户复制粘贴行为
- * 这是处理防盗链图片最可靠的方法
- */
-async function copyImageToDataUrl(src) {
-  return new Promise((resolve) => {
-    const img = new Image();
-
-    // 设置跨域属性
-    img.crossOrigin = 'anonymous';
-    img.referrerPolicy = 'no-referrer';
-
-    const timeout = setTimeout(() => {
-      console.log('[ArticleSync] Image load timeout:', src.substring(0, 80));
-      resolve(null);
-    }, 10000);
-
-    img.onload = () => {
-      clearTimeout(timeout);
-
-      try {
-        const canvas = document.createElement('canvas');
-        const width = img.naturalWidth || img.width || 800;
-        const height = img.naturalHeight || img.height || 600;
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          console.log('[ArticleSync] Canvas context failed');
-          resolve(null);
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-
-        if (dataUrl && dataUrl.length > 100) {
-          console.log('[ArticleSync] Image copied:', src.substring(0, 50), `(${width}x${height})`);
-          resolve(dataUrl);
-        } else {
-          console.log('[ArticleSync] Canvas toDataURL returned empty');
-          resolve(null);
-        }
-      } catch (e) {
-        console.log('[ArticleSync] Canvas error:', e.message);
-        resolve(null);
-      }
-    };
-
-    img.onerror = () => {
-      clearTimeout(timeout);
-      console.log('[ArticleSync] Image load error:', src.substring(0, 80));
-      resolve(null);
-    };
-
-    try {
-      const url = new URL(src, window.location.href);
-      img.src = url.href;
-    } catch (e) {
-      console.log('[ArticleSync] Invalid URL:', src.substring(0, 80));
-      resolve(null);
-    }
-  });
-}
-
-/**
  * 批量处理图片（复制粘贴模式）
  * 将容器中所有图片转换为 Data URL，绕过防盗链
  */
 async function processImagesWithCopyPaste(container, options = {}) {
-  const { concurrency = 3, onProgress } = options;
+  const { concurrency = CONFIG.IMAGE_CONFIG.maxConcurrency, onProgress } = options;
   const images = Array.from(container.querySelectorAll('img'));
 
   if (images.length === 0) {
@@ -110,16 +42,8 @@ async function processImagesWithCopyPaste(container, options = {}) {
       return;
     }
 
-    if (src.startsWith('data:')) {
-      console.log('[ArticleSync] Image already data URL, skipping');
-      processed++;
-      success++;
-      onProgress?.(processed, total);
-      return;
-    }
-
-    if (src.startsWith('blob:')) {
-      console.log('[ArticleSync] Image already blob URL, skipping');
+    if (src.startsWith('data:') || src.startsWith('blob:')) {
+      console.log('[ArticleSync] Image already processed, skipping');
       processed++;
       success++;
       onProgress?.(processed, total);
@@ -127,7 +51,10 @@ async function processImagesWithCopyPaste(container, options = {}) {
     }
 
     try {
-      const dataUrl = await copyImageToDataUrl(src);
+      const dataUrl = await Utils.copyImageToDataUrl(src, {
+        timeout: CONFIG.IMAGE_CONFIG.timeout,
+        quality: CONFIG.IMAGE_CONFIG.quality
+      });
       if (dataUrl) {
         img.setAttribute('src', dataUrl);
         success++;
@@ -154,33 +81,19 @@ async function processImagesWithCopyPaste(container, options = {}) {
   console.log(`[ArticleSync] Image processing complete: ${success}/${total} succeeded, ${failed} failed`);
 }
 
+/**
+ * 处理懒加载图片
+ */
 function processLazyImages(container) {
   const images = container.querySelectorAll('img');
 
   images.forEach((img) => {
     const originalSrc = img.getAttribute('src') || '';
-    
+
     // 查找真实图片 URL
-    const possibleSources = [
-      img.getAttribute('data-src'),
-      img.getAttribute('data-original'),
-      img.getAttribute('data-actualsrc'),
-      img.getAttribute('_src'),
-      img.getAttribute('data-srcset')?.split(',')[0]?.trim().split(' ')[0],
-      img.getAttribute('lazy-src'),
-      img.getAttribute('data-url'),
-      img.getAttribute('data-lazy-src'),
-      img.getAttribute('data-ks-lazyload'),
-      img.getAttribute('data-original-src'),
-      img.getAttribute('data-hd-src'),
-      img.getAttribute('data-cover'),
-      img.getAttribute('data-thumbnail'),
-      img.getAttribute('data-img'),
-      img.getAttribute('data-image'),
-      img.getAttribute('data-async-src'),
-      img.getAttribute('data-inline-src'),
-      img.getAttribute('data-cdn-src'),
-    ].filter(src => src && src.length > 10 && !src.startsWith('data:image'));
+    const possibleSources = CONFIG.LAZY_IMAGE_ATTRIBUTES
+      .map(attr => img.getAttribute(attr))
+      .filter(src => src && src.length > 10 && !src.startsWith('data:image'));
 
     // 选择最佳图片源
     for (const src of possibleSources) {
@@ -214,15 +127,7 @@ function processLazyImages(container) {
     }
 
     // 清理懒加载属性
-    const lazyAttrs = [
-      'data-src', 'data-original', 'data-actualsrc', 'data-srcset', '_src',
-      'lazy-src', 'data-url', 'data-lazy-src', 'data-ks-lazyload',
-      'data-original-src', 'data-hd-src', 'data-bg-src', 'data-cover',
-      'data-thumbnail', 'data-img', 'data-image', 'data-async-src',
-      'data-inline-src', 'data-cdn-src', 'data-ratio', 'data-w',
-      'data-type', 'data-s'
-    ];
-    lazyAttrs.forEach(attr => img.removeAttribute(attr));
+    CONFIG.LAZY_IMAGE_ATTRIBUTES.forEach(attr => img.removeAttribute(attr));
   });
 }
 
@@ -235,16 +140,8 @@ function processCodeBlocks(container) {
   pres.forEach((pre) => {
     try {
       const text = pre.innerText || pre.textContent || '';
-
-      const escapedText = text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-
+      const escapedText = Utils.escapeHtml(text);
       pre.innerHTML = `<code>${escapedText}</code>`;
-
       pre.removeAttribute('class');
       pre.removeAttribute('style');
       pre.removeAttribute('data-lang');
@@ -350,22 +247,7 @@ function extractWithReadability() {
  * 使用 CSS 选择器提取 (最后手段)
  */
 function extractWithSelectors() {
-  const titleSelectors = [
-    'h1',
-    'article h1',
-    '.article-title',
-    '.post-title',
-    '[itemprop="headline"]',
-  ];
-
-  const contentSelectors = [
-    'article',
-    '.article-content',
-    '.post-content',
-    '.entry-content',
-    '[itemprop="articleBody"]',
-    'main',
-  ];
+  const { titleSelectors, contentSelectors } = CONFIG.EXTRACTION_CONFIG;
 
   let title = null;
   for (const selector of titleSelectors) {
@@ -447,7 +329,7 @@ async function extractArticle(options = {}) {
       tempDiv.innerHTML = result.content;
 
       await processImagesWithCopyPaste(tempDiv, {
-        concurrency: 3,
+        concurrency: CONFIG.IMAGE_CONFIG.maxConcurrency,
         onProgress: onProgress,
       });
 
@@ -455,7 +337,10 @@ async function extractArticle(options = {}) {
 
       // 处理封面图
       if (result.leadingImage) {
-        const coverDataUrl = await copyImageToDataUrl(result.leadingImage);
+        const coverDataUrl = await Utils.copyImageToDataUrl(result.leadingImage, {
+          timeout: CONFIG.IMAGE_CONFIG.timeout,
+          quality: CONFIG.IMAGE_CONFIG.quality
+        });
         if (coverDataUrl) {
           result.leadingImage = coverDataUrl;
         }
@@ -476,7 +361,7 @@ async function extractArticle(options = {}) {
 function htmlToMarkdown(html) {
   if (typeof window.TurndownService === 'undefined') {
     console.error('[ArticleSync] TurndownService not available');
-    return '';
+    return Utils.htmlToMarkdown(html); // 使用 utils.js 中的简化版
   }
 
   try {
@@ -489,6 +374,7 @@ function htmlToMarkdown(html) {
       strongDelimiter: '**',
     });
 
+    // 添加表格规则
     turndownService.addRule('tableCell', {
       filter: ['th', 'td'],
       replacement: function(content, node) {
@@ -524,7 +410,7 @@ function htmlToMarkdown(html) {
     return turndownService.turndown(container);
   } catch (err) {
     console.error('[ArticleSync] Turndown conversion failed:', err);
-    return '';
+    return Utils.htmlToMarkdown(html); // 降级使用简化版
   }
 }
 
@@ -552,7 +438,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse({
       url: window.location.href,
       title: document.title,
-      platform: detectPlatform(),
+      platform: Utils.detectPlatform(window.location.href),
     });
   } else if (request.action === 'extractArticle') {
     // 提取文章（异步处理）
@@ -618,19 +504,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 });
-
-// 检测当前平台
-function detectPlatform() {
-  const url = window.location.href;
-  if (url.includes('zhihu.com')) return 'zhihu';
-  if (url.includes('juejin.cn')) return 'juejin';
-  if (url.includes('csdn.net')) return 'csdn';
-  if (url.includes('weixin.qq.com')) return 'weixin';
-  if (url.includes('bilibili.com')) return 'bilibili';
-  if (url.includes('xiaohongshu.com')) return 'xiaohongshu';
-  if (url.includes('yuque.com')) return 'yuque';
-  return null;
-}
 
 // 注入脚本
 injectScript();

@@ -26,12 +26,15 @@
     }
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
       "js": [
+        "config.js",
+        "utils.js",
         "reader.js",
         "Readability.js",
         "turndown.js",
